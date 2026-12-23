@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudentDesk · KEC MCA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#1a3050;font:15px system-ui}header,nav,.line,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#172c52;color:white;padding:18px 5%;gap:2vw}strong{font: bold 26px Georgia}strong span{color:#ffcb76}button,input,select{font:inherit;border:1px solid #dadfd8;border-radius:9px;background:white;padding:11px 16px;color:inherit}button{cursor:pointer;font-weight:600;font-size:14px}button:hover{filter:brightness(.93)}nav button{background:transparent;border:none;color:#c3d8d2}nav .on{background:#ffffff20;color:white}#mode{margin-left:auto;font-size:13px;color:#c0efcb}main{width:90%;max-width:1220px;margin:38px auto}.line{justify-content:space-between}h1,h2{font:normal 40px Georgia;margin:9px 0 22px}h2{font-size:26px}small{display:block;font-size:13px;color:#60756e;margin:4px 0}.primary{background:#325aa5;border-color:#325aa5;color:white}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:10px 0 32px}#stats button{text-align:left;padding:20px;border-radius:14px;font-weight:500}#stats b{display:block;font:36px Georgia;margin-top:10px}#stats button:first-child{background:#233f73;color:white}#stats button:last-child{background:#fbe7d9;color:#913f21}.panel,dialog{background:white;border:1px solid #dee2db;border-radius:16px;overflow:hidden}.tools{padding:20px}.tools b{margin-right:auto;font:23px Georgia}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:16px 21px;border-top:1px solid #e9ece6;font-size:14px}th{background:#fafbf7;font-size:12px;color:#677970;text-transform:uppercase;letter-spacing:.6px}td button{padding:7px 13px;color:#165749}.tag{background:#e7f4ea;color:#25654a;border-radius:24px;padding:5px 11px;font-size:12px}.Overdue,.Lost,.Suspended,.Expired{background:#fee8dd;color:#a93c18}.Borrowed,.Issued{background:#e7efff;color:#34548e}.cover{float:left;width:31px;height:42px;border-radius:3px;margin-right:12px;border-left:4px solid #0002;background:var(--tone);color:white;text-align:center;padding-top:9px;font:18px Georgia}dialog{width:min(430px,95%);color:inherit;padding:26px;overflow:auto}dialog::backdrop{background:#06282177}label{display:block;margin-bottom:17px}label>*{display:block;width:100%;margin-top:6px}footer{margin:24px 0;color:#64756e;font-size:13px}#err{color:#aa321a}#toast{background:#153f37;color:white;padding:16px;position:fixed;bottom:16px;left:5%;border-radius:10px}
+@media(max-width:760px){#stats{grid-template-columns:1fr 1fr;gap:8px}nav{order:3;gap:0}nav button{padding:8px}header{gap:12px}main{margin-top:20px}h1{font-size:32px}.tools>*{width:100%}#stats button{padding:14px}}
+#grid td:last-child button{margin:2px}
+@media print{@page{size:landscape;margin:12mm}header,button,#search,#toast,#stats{display:none!important}main{width:100%;margin:0}td,th{padding:8px;white-space:normal;overflow-wrap:anywhere}.scroll,.panel{overflow:visible}tr{break-inside:avoid}#grid.directory tr>*:last-child{display:none}}
+</style>
+<header><strong><span>▥</span> StudentDesk</strong><nav id="nav"></nav><div id="mode"></div></header>
+<main><div class="line"><div><small id="date"></small><h1 id="heading">Academic overview</h1></div><div id="actions"></div></div>
+<section id="stats"></section><section class="panel"><div class="tools"><b id="title"></b><button onclick="window.print()">Print report</button><input type="search" id="search" placeholder="Search records" aria-label="Search records"></div><div class="scroll"><table id="grid"></table></div></section>
+<footer>Kongu Engineering College · Department of Computer Applications · Team 13</footer></main>
+<dialog id="modal"><form id="form"><h2 id="caption"></h2><div id="fields"></div><p id="err" role="alert"></p><div class="line"><button type="button" onclick="$('modal').close()">Cancel</button><button class="primary" id="save">Confirm</button></div></form></dialog><div id="toast" hidden role="status"></div>
+<script>
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let db,page=0,action,timer
+const pages=['Overview','Students','Courses','Enrolments','Attendance','Results']
+const labels=['Student progress','Student directory','Course offerings','Course registrations','Session records','Exam results']
+const columns=['Student|Course|Term|Present / total|Attendance|Mean mark','Register no.|Student|Programme|Email|Admission|Actions','ID|Course|Term|Faculty|Credits|Department','ID|Student|Course|Term|Register no.|Enrolled','Student|Course|Term|Session|Date|Status','Student|Course|Term|Assessment|Marks']
+const buttons=['Add student','Add student','','Enrol student','Mark attendance','Add result']
+function message(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2500)}
+async function load(){
+ try{
+ let r=await fetch('/api'),v=await r.json()
+ if(!r.ok)throw Error(v.error)
+ db=v;$('mode').textContent='●  '+db.mode
+ $('date').textContent='KEC  /  COMPUTER APPLICATIONS     •     '+db.today
+ go(page)
+ }catch(e){$('mode').textContent='Disconnected';message(e.message)}
+}
+function go(i){
+ page=i
+ $('nav').innerHTML=pages.map((s,j)=>'<button class="'+(i===j?'on':'')+'" onclick="go('+j+')">'+s+'</button>').join('')
+ $('heading').textContent=i?pages[i]:'Academic overview'
+ $('actions').innerHTML=buttons[i]?'<button class="primary" onclick="showForm()">＋ '+buttons[i]+'</button>':''
+ $('stats').style.display=i?'none':'grid'
+ $('stats').innerHTML=[1,2,3,5].map(j=>'<button onclick="go('+j+')">'+pages[j]+' ↗<b>'+db[pages[j].toLowerCase()].length+'</b></button>').join('')
+ $('title').textContent=labels[i];$('search').value='';render()
+}
+function render(){
+ let rows=db[pages[page].toLowerCase()]
+ const who=e=>[e[1]+' · '+e[4],e[2],e[3]]
+ if(!page)rows=db.enrolments.map(e=>{
+ let a=db.attendance.filter(x=>x[0]===e[0]),n=a.filter(x=>x[3]==='P').length,m=db.results.filter(x=>x[0]===e[0])
+ return [...who(e),n+' / '+a.length,a.length?(100*n/a.length).toFixed(1)+'%':'—',m.length?(m.reduce((s,x)=>s+x[2],0)/m.length).toFixed(1):'—']
+ })
+ if(page>3)rows=rows.map(x=>[...who(db.enrolments.find(e=>e[0]===x[0])),...x.slice(1)])
+ let q=$('search').value.toLowerCase()
+ $('grid').classList.toggle('directory',page===1)
+ const controls=r=>page===1?'<td><button onclick="manage('+rows.indexOf(r)+',false)">Edit</button><button onclick="manage('+rows.indexOf(r)+',true)">Delete</button></td>':''
+ let html=rows.filter(r=>r.join(' ').toLowerCase().includes(q)).map(r=>'<tr>'+r.map((v,j)=>'<td>'+(j===0?'<b>'+esc(v)+'</b>':page===4&&j===5?'<span class="tag '+(v==='A'?'Expired':'')+'">'+(v==='P'?'Present':'Absent')+'</span>':esc(v))+'</td>').join('')+controls(r)+'</tr>').join('')
+ $('grid').innerHTML='<thead><tr><th>'+columns[page].split('|').join('</th><th>')+'</th></tr></thead><tbody>'+(html||'<tr><td colspan="6">No matching records</td></tr>')+'</tbody>'
+}
+$('search').oninput=render
+function manage(index,remove){
+ const [reg,name,,email]=db.students[index]
+ action=remove?'remove':'edit'
+ $('caption').textContent=remove?'Delete student?':'Edit student'
+ $('err').textContent=''
+ $('fields').innerHTML='<label>Register number<input readonly name="register" value="'+esc(reg)+'"></label>'+
+ (remove?'<p>Remove '+esc(name)+' permanently? Students with enrolments are protected.</p>':
+ '<label>Full name<input required maxlength="80" name="name" value="'+esc(name)+'"></label><label>Email<input required type="email" maxlength="100" name="email" value="'+esc(email)+'"></label>')
+ $('modal').showModal()
+}
+function showForm(){
+ let i=page||1;action=pages[i].toLowerCase()
+ const input=(k,t,type='text',extra='')=>'<label>'+t+'<input required name="'+k+'" type="'+type+'" '+extra+'></label>'
+ const date=(k,t)=>input(k,t,'date','max="'+db.today+'" value="'+db.today+'"')
+ const select=(k,t,rows)=>'<label>'+t+'<select required name="'+k+'"><option value="">Select an option</option>'+rows.map(([v,...rest])=>'<option value="'+esc(v)+'">'+esc(rest.join(' · '))+'</option>').join('')+'</select></label>'
+ let en=select('enrolment','Student and course',db.enrolments.map(e=>e.slice(0,5)))
+ $('fields').innerHTML={
+ 1:input('register','Register number')+input('name','Full name')+input('birth','Date of birth','date')+input('email','Email','email')+date('admission','Admission date')+select('programme','Programme',db.programmes),
+ 3:select('student','Student',db.students.map(x=>[x[0],x[1],x[0]]))+select('course','Course',db.courses.map(x=>x.slice(0,3)))+date('enrolled','Enrolment date'),
+ 4:en+input('session','Session number','number','min="1"')+date('day','Class date')+select('status','Status',[['P','Present'],['A','Absent']]),
+ 5:en+input('exam','Exam type')+input('marks','Marks out of 100','number','min="0" max="100"')
+ }[i]
+ $('caption').textContent=buttons[i];$('err').textContent='';$('modal').showModal()
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault();$('save').disabled=true
+ try{
+ let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...Object.fromEntries(new FormData(e.target))})}),v=await r.json()
+ if(!r.ok)throw Error(v.error)
+ $('modal').close();message(v.message);page=["edit","remove"].includes(action)?1:pages.map(x=>x.toLowerCase()).indexOf(action);await load()
+ }catch(e){$('err').textContent=e.message}finally{$('save').disabled=false}
+}
+load()
+</script></html>
